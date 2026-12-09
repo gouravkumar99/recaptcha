@@ -1,0 +1,77 @@
+_GUI_FOCUS_LOCK = threading.Lock()
+
+def _patch_gui_click_x_y():
+    if getattr(sb_cdp.CDPMethods, "_gui_click_x_y_patched", False):
+        return
+
+    def gui_click_x_y_safe(self, x, y, timeframe=0.25):
+        gui_lock = FileLock(constants.MultiBrowser.PYAUTOGUILOCK)
+        with gui_lock:
+            self._CDPMethods__make_sure_pyautogui_lock_is_writable()
+            self._CDPMethods__install_pyautogui_if_missing()
+            import pyautogui
+            pyautogui = self._CDPMethods__get_configured_pyautogui(pyautogui)
+            width_ratio = 1.0
+            if shared_utils.is_windows():
+                window_rect = self.get_window_rect()
+                width = window_rect["width"]
+                height = window_rect["height"]
+                win_x = window_rect["x"]
+                win_y = window_rect["y"]
+                scr_width = pyautogui.size().width
+                scr_height = pyautogui.size().height
+                win_width = self.evaluate("screen.availWidth;")
+                width_ratio = round(float(scr_width) / float(win_width), 2)
+                width_ratio += 0.01
+                if width_ratio < 0.45 or width_ratio > 2.55:
+                    width_ratio = 1.01
+                sb_config._saved_width_ratio = width_ratio
+                if width < 200 or height < 200:
+                    with suppress(Exception):
+                        self._CDPMethods__set_window_rect(0, 0, 1366, 831)
+                    width = 1366
+                    height = 831
+                    win_x = 0
+                    win_y = 0
+                with suppress(Exception):
+                    self.get_window()
+                    self.minimize()
+                    self._CDPMethods__add_light_pause()
+                    self._CDPMethods__set_window_rect(
+                        win_x, win_y, width, height
+                    )
+                    self._CDPMethods__add_light_pause()
+                x = x * (width_ratio + 0.03)
+                y = y * (width_ratio - 0.03)
+                x = max(0, min(scr_width - 1, x))
+                y = max(0, min(scr_height - 1, y))
+            self.bring_active_window_to_front()
+            self._CDPMethods__gui_click_x_y(x, y, timeframe=timeframe, uc_lock=False)
+
+    sb_cdp.CDPMethods.gui_click_x_y = gui_click_x_y_safe
+    original_gui_click_element = sb_cdp.CDPMethods.gui_click_element
+
+    def gui_click_element_safe(self, selector, timeframe=0.25):
+        # Serialize focus + rect fix across threads to avoid wrong window focus
+        with _GUI_FOCUS_LOCK:
+            if shared_utils.is_windows():
+                with suppress(Exception):
+                    self.get_window()
+                try:
+                    rect = self.get_window_rect()
+                    if rect["width"] < 200 or rect["height"] < 200:
+                        with suppress(Exception):
+                            self._CDPMethods__set_window_rect(0, 0, 1366, 831)
+                except Exception:
+                    pass
+                with suppress(Exception):
+                    self.bring_active_window_to_front()
+                    time.sleep(0.05)
+                    self.bring_active_window_to_front()
+        return original_gui_click_element(self, selector, timeframe=timeframe)
+
+    sb_cdp.CDPMethods.gui_click_element = gui_click_element_safe
+    sb_cdp.CDPMethods._gui_click_x_y_patched = True
+
+_patch_gui_click_x_y()
+
