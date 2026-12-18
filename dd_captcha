@@ -65,4 +65,12 @@ recaptcha_clients = page.evaluate("""
 }
 """)
 
+
+self.page.evaluate(
+                        """({ fnStr, solution }) => {
+                            const fn = new Function(`return (${fnStr});`)();
+                            return fn(solution);
+                        }""",
+                        {"fnStr": callback, "solution": solution},
+                    )
 print(recaptcha_clients)
