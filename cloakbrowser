@@ -1,0 +1,56 @@
+0.5.10
+
+from urllib.parse import urlparse
+from cloakbrowser import launch,get_default_stealth_args,launch_persistent_context
+
+user_data_dir_ = tempfile.gettempdir() + f"\\data\\profiles\\test"
+try:
+    shutil.rmtree(user_data_dir_)
+except Exception as e:
+    pass
+
+extension_paths = []
+disable_csp_extension = os.path.join(os.getcwd(), "extensions", "disable_csp")
+if os.path.isdir(disable_csp_extension):
+    extension_paths.append(disable_csp_extension)
+
+
+# "human_config":{"mistype_chance": 0,"typing_delay": 10,"idle_between_actions": True,"idle_between_duration": [0.1, 0.3],},
+
+kwargs = {
+    "user_data_dir": user_data_dir_,
+    "headless": False,
+    "proxy": 'proxy',
+    "geoip": True,
+    "humanize": False,
+    "stealth_args": False,
+    # "block_images":True,
+    "args": [arg for arg in get_default_stealth_args() if arg != "--no-sandbox"],
+    "chromium_sandbox": True,
+    "viewport":{"width": 1366, "height": 650},
+}
+
+if extension_paths:
+    kwargs["extension_paths"] = extension_paths
+
+try:
+    global context =  launch_persistent_context(**kwargs)
+except Exception as e:
+    if "geoip" not in str(e).lower():
+        raise
+    kwargs["geoip"] = True
+    global context =  launch_persistent_context(**kwargs)
+pages = [page for page in self.context.pages if not page.is_closed()]
+global page = pages[-1] if pages else self.context.new_page()
+page.set_default_timeout(30000)
+_window_rect = {"x": 0, "y": 0, "width": 1366, "height": 650}
+page.set_viewport_size({
+    "width": 1366,
+    "height": 650
+})
+
+page.goto('https://api.ipify.org/')
+
+browser = page
+
+return browser
